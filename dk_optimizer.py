@@ -1210,6 +1210,13 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Weight on ceiling vs mean when generating candidates (0.0=pure mean, 1.0=pure ceiling; default: 0.30).",
     )
     parser.add_argument("--stack-qb", type=int, default=1, help="Min WR/TE from QB's team (default: 1; 0 to disable).")
+    parser.add_argument(
+        "--no-stack",
+        "--no-qb-stack",
+        dest="no_stack",
+        action="store_true",
+        help="Disable requiring a WR/TE from the same team as your QB.",
+    )
     parser.add_argument("--bring-back", action="store_true", help="Require an opposing skill player in QB's game.")
     parser.add_argument("--allow-opposing-dst", action="store_true", help="Allow offensive players against your own DST.")
     parser.add_argument("--max-per-team", type=int, default=4, help="Max players from one NFL team (default: 4).")
@@ -1318,7 +1325,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     solver_kwargs = {
         "salary_cap": SALARY_CAP,
         "min_salary": args.min_salary,
-        "stack_qb_pass_catchers": args.stack_qb,
+        "stack_qb_pass_catchers": 0 if args.no_stack else args.stack_qb,
         "bring_back": args.bring_back,
         "no_opposing_dst": not args.allow_opposing_dst,
         "max_per_team": args.max_per_team,

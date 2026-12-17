@@ -47,6 +47,7 @@ With no arguments, it automatically:
 - `--vegas <file.csv>`: Use a custom Vegas lines CSV instead of The Odds API (`Away,Home,Total,HomeSpread` or `Team,Total,Spread`).
 - `--season 2026 --week 15`: Override auto-detected NFL season/week for Sleeper projections.
 - `--bring-back`: Require an opposing skill player in the same game as your QB.
+- `--no-stack`: Disable requiring a `WR`/`TE` from the same team as your QB (also `--no-qb-stack`).
 - `--stack-qb 2`: Double-stack your QB with 2 pass catchers (`WR`/`TE`).
 - `--ceiling-weight 0.40`: Lean harder into high-upside/ceiling players (`0.0` = pure mean, `1.0` = pure ceiling; default `0.30`).
 - `--lock "Josh Allen" "Ja'Marr Chase"`: Force specific players into every lineup.
