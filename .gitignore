@@ -1,0 +1,26 @@
+# Secrets & local environment variables
+.env
+.env.*
+
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+
+# Weekly DraftKings exports, fetched API caches, and generated lineups
+DKSalaries.csv
+sleeper_projections.csv
+optimal_lineup.csv
+.sleeper_players_cache.json
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
