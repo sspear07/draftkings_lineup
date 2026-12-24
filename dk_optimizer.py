@@ -110,6 +110,7 @@ class Player:
     ceiling: float
     ownership: float = 0.0
     status: str = ""
+    proj_source: str = "DK Avg"
     vegas_team_total: float | None = None
     vegas_spread: float | None = None
 
@@ -605,6 +606,8 @@ def build_player_pool(
     min_proj: float = 0.5,
     vegas_weight: float = 0.10,
     include_out: bool = False,
+    proj_source_label: str = "Custom",
+    allow_dk_fallback: bool = False,
 ) -> tuple[list[Player], dict[str, int]]:
     """
     Convert a DKSalaries DataFrame into `Player` objects ready for optimization.
@@ -618,6 +621,8 @@ def build_player_pool(
     matched_custom = 0
     matched_vegas = 0
     filtered_out = 0
+    unmatched_skipped = 0
+    fallback_used = 0
 
     for _, row in dk_df.iterrows():
         pos = _clean_position(row["Position"])
@@ -656,14 +661,27 @@ def build_player_pool(
                     or projections_map.get(f"name:{team.lower()}")
                 )
 
-        if custom is not None:
-            matched_custom += 1
-            base_proj = custom["projection"]
+        if projections_map is not None:
+            if custom is not None:
+                base_proj = custom["projection"]
+                source = proj_source_label
+            elif allow_dk_fallback:
+                base_proj = dk_avg
+                source = "DK Avg"
+            else:
+                unmatched_skipped += 1
+                continue
         else:
             base_proj = dk_avg
+            source = "DK Avg"
 
         if base_proj < min_proj:
             continue
+
+        if custom is not None:
+            matched_custom += 1
+        elif projections_map is not None:
+            fallback_used += 1
 
         v_team_total = None
         v_spread = None
@@ -717,6 +735,7 @@ def build_player_pool(
                 ceiling=round(ceiling, 3),
                 ownership=ownership,
                 status=status,
+                proj_source=source,
                 vegas_team_total=v_team_total,
                 vegas_spread=v_spread,
             )
@@ -727,6 +746,8 @@ def build_player_pool(
         "matched_custom": matched_custom,
         "matched_vegas": matched_vegas,
         "filtered_out": filtered_out,
+        "unmatched_skipped": unmatched_skipped,
+        "fallback_used": fallback_used,
     }
     return players, stats
 
@@ -1121,8 +1142,8 @@ def format_lineup_report(results: Sequence[LineupResult], league_size: int, top_
             f"| Top-3 Prob: {res.top3_rate:.1f}% | Salary: ${res.total_salary:,} / ${SALARY_CAP:,} "
             f"| Proj: {res.total_projection:.2f} | 90th-Pct Ceiling: {res.p90_sim_score:.2f} ==="
         )
-        lines.append(f"{'Slot':<6} {'Player':<24} {'Team':<5} {'Opp':<5} {'Salary':>8} {'Proj':>7} {'Ceil':>7} {'Game Info'}")
-        lines.append("-" * 92)
+        lines.append(f"{'Slot':<6} {'Player':<24} {'Team':<5} {'Opp':<5} {'Salary':>8} {'Proj':>7} {'Ceil':>7} {'Src':<8} {'Game Info'}")
+        lines.append("-" * 101)
         ordered_pairs: list[tuple[str, Player]] = [
             ("QB", res.assigned_slots["QB"][0]),
             ("RB1", res.assigned_slots["RB"][0]),
@@ -1139,7 +1160,7 @@ def format_lineup_report(results: Sequence[LineupResult], league_size: int, top_
             display_name = f"{p.name} [{p.status}]" if p.status else p.name
             lines.append(
                 f"{slot:<6} {display_name[:23]:<24} {p.team:<5} {opp_str:<5} "
-                f"${p.salary:>7,} {p.projection:>7.2f} {p.ceiling:>7.2f} {p.game_info}"
+                f"${p.salary:>7,} {p.projection:>7.2f} {p.ceiling:>7.2f} {p.proj_source:<8} {p.game_info}"
             )
     return "\n".join(lines)
 
@@ -1199,6 +1220,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--include-out",
         action="store_true",
         help="Keep players marked IR/OUT/SUSP in DKSalaries.csv (excluded by default).",
+    )
+    parser.add_argument(
+        "--allow-dk-fallback",
+        action="store_true",
+        help="When using Sleeper/--projections, fall back to DK AvgPointsPerGame for unmatched players instead of skipping them.",
     )
     parser.add_argument("--league-size", type=int, default=10, help="Number of teams in your league (default: 10).")
     parser.add_argument("--sims", type=int, default=4000, help="Number of Monte Carlo week simulations (default: 4000).")
@@ -1276,6 +1302,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         dk_df = pd.read_csv(args.dk_csv)
 
     proj_map = load_projections_map(args.projections) if args.projections else None
+    proj_source_label = "Custom" if proj_map is not None else "DK Avg"
     use_sleeper = args.fetch_sleeper or (proj_map is None and not args.no_sleeper)
     if use_sleeper:
         try:
@@ -1287,6 +1314,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 f"({s_yr} {s_type} week {s_wk}) -> {sleeper_out}"
             )
             proj_map = load_projections_map(sleeper_out)
+            proj_source_label = "Sleeper"
         except Exception as exc:
             print(
                 f"Warning: Failed to fetch Sleeper projections ({exc}). "
@@ -1315,11 +1343,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         projections_map=proj_map,
         vegas_map=vegas_map,
         include_out=args.include_out,
+        proj_source_label=proj_source_label,
+        allow_dk_fallback=args.allow_dk_fallback,
     )
     print(
         f"Loaded {stats['pool_size']} eligible players "
         f"(excluded IR/OUT: {stats['filtered_out']}, "
-        f"custom projections matched: {stats['matched_custom']}, Vegas matched: {stats['matched_vegas']})."
+        f"unmatched skipped: {stats['unmatched_skipped']}, "
+        f"{proj_source_label} matched: {stats['matched_custom']}, "
+        f"DK Avg fallback: {stats['fallback_used']}, Vegas matched: {stats['matched_vegas']})."
     )
 
     solver_kwargs = {
