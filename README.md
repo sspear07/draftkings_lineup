@@ -53,4 +53,5 @@ With no arguments, it automatically:
 - `--lock "Josh Allen" "Ja'Marr Chase"`: Force specific players into every lineup.
 - `--exclude "Player Name"`: Exclude specific players.
 - `--include-out`: Include players marked `IR`/`OUT`/`SUSP` in `DKSalaries.csv`.
+- `--allow-dk-fallback`: Keep players missing from Sleeper/`--projections` using DraftKings `AvgPointsPerGame` (skipped by default so inactive/0-projection players aren't inflated).
 - `--league-size 10`: Number of teams in your contest (default `10`).
